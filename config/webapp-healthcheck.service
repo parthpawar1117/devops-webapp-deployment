@@ -1,0 +1,14 @@
+[Unit]
+Description=Check the server and the web app
+
+[Service]
+Type=oneshot
+User=webapp
+Group=webapp
+EnvironmentFile=/etc/devops-webapp/healthcheck.env
+ExecStart=/opt/devops-webapp/bin/healthcheck.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/devops-webapp

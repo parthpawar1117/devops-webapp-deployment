@@ -12,6 +12,7 @@ readonly INSTALL_DIR=/opt/devops-webapp
 readonly CONFIG_DIR=/etc/devops-webapp
 readonly TLS_CERT=/etc/ssl/certs/webapp.crt
 readonly TLS_KEY=/etc/ssl/private/webapp.key
+readonly LOG_DIR=/var/log/devops-webapp
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_DIR
 
@@ -32,7 +33,7 @@ install_packages() {
     # A new server may still be updating itself, so wait for the package lock
     apt-get -o DPkg::Lock::Timeout=300 update -q
     apt-get -o DPkg::Lock::Timeout=300 install -yq \
-        nginx python3-venv rsync curl dnsutils iputils-ping openssl ufw
+        nginx python3-venv rsync curl dnsutils iputils-ping openssl ufw logrotate
 }
 
 create_service_user() {
@@ -136,6 +137,23 @@ configure_firewall() {
     ufw --force enable >/dev/null
 }
 
+install_monitoring() {
+    log "Installing the health check (runs every 5 minutes)"
+    install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 750 "$LOG_DIR"
+    install -d -o root -g "$SERVICE_USER" -m 750 "$INSTALL_DIR/bin"
+    install -o root -g "$SERVICE_USER" -m 750 \
+        "$REPO_DIR/scripts/healthcheck.sh" "$INSTALL_DIR/bin/"
+    if [[ ! -f $CONFIG_DIR/healthcheck.env ]]; then
+        install -o root -g "$SERVICE_USER" -m 640 \
+            "$REPO_DIR/config/healthcheck.env.example" "$CONFIG_DIR/healthcheck.env"
+    fi
+    install -m 644 "$REPO_DIR/config/logrotate-webapp" /etc/logrotate.d/devops-webapp
+    install -m 644 "$REPO_DIR"/config/webapp-healthcheck.{service,timer} \
+        /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --quiet --now webapp-healthcheck.timer
+}
+
 verify() {
     log "Checking that the app answers through nginx"
     curl --fail --silent --show-error --output /dev/null \
@@ -155,6 +173,7 @@ main() {
     configure_nginx
     secure_ssh
     configure_firewall
+    install_monitoring
     verify
 }
 
