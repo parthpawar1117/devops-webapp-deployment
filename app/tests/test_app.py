@@ -31,6 +31,7 @@ def test_unknown_page_returns_404(client):
 
 def test_settings_are_escaped_in_html(monkeypatch):
     monkeypatch.setenv("APP_NAME", "<script>alert(1)</script>")
+    monkeypatch.setenv("APP_ENV", "testing")
     page = create_app().test_client().get("/").text
     assert "<script>" not in page
 
