@@ -1,0 +1,25 @@
+[Unit]
+Description=DevOps web app (gunicorn)
+After=network.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=webapp
+Group=webapp
+WorkingDirectory=/opt/devops-webapp/app
+EnvironmentFile=/etc/devops-webapp/webapp.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/devops-webapp/venv/bin/gunicorn --no-control-socket "webapp:create_app()"
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=3
+
+# Limit what the app could do if it were ever hacked
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
