@@ -1,0 +1,21 @@
+# Secrets and machine-specific settings: never commit these
+.env
+*.env
+!*.env.example
+*.pem
+*.key
+id_*
+*_ed25519
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Logs and VM files
+*.log
+*.iso
+*.ova
+*.vmdk
+*.vdi
