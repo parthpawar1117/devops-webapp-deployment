@@ -10,6 +10,8 @@ set -Eeuo pipefail
 readonly SERVICE_USER=webapp
 readonly INSTALL_DIR=/opt/devops-webapp
 readonly CONFIG_DIR=/etc/devops-webapp
+readonly TLS_CERT=/etc/ssl/certs/webapp.crt
+readonly TLS_KEY=/etc/ssl/private/webapp.key
 readonly LOG_DIR=/var/log/devops-webapp
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_DIR
@@ -31,7 +33,7 @@ install_packages() {
     # A new server may still be updating itself, so wait for the package lock
     apt-get -o DPkg::Lock::Timeout=300 update -q
     apt-get -o DPkg::Lock::Timeout=300 install -yq \
-        nginx python3-venv rsync curl dnsutils iputils-ping logrotate
+        nginx python3-venv rsync curl dnsutils iputils-ping openssl ufw logrotate
 }
 
 create_service_user() {
@@ -76,6 +78,25 @@ start_app() {
     systemctl restart webapp
 }
 
+create_certificate() {
+    if [[ -f $TLS_CERT && -f $TLS_KEY ]]; then
+        log "Keeping existing HTTPS certificate"
+        return
+    fi
+    log "Creating a self-signed HTTPS certificate"
+    local names="DNS:webapp.local,DNS:localhost,IP:127.0.0.1" ip
+    for ip in $(hostname -I); do
+        [[ $ip == *:* ]] || names+=",IP:$ip"
+    done
+    (
+        umask 077 # the private key must never be readable by others
+        openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+            -subj "/CN=webapp.local" -addext "subjectAltName=$names" \
+            -keyout "$TLS_KEY" -out "$TLS_CERT" 2>/dev/null
+    )
+    chmod 644 "$TLS_CERT"
+}
+
 configure_nginx() {
     log "Configuring nginx"
     install -m 644 "$REPO_DIR/config/nginx-webapp.conf" \
@@ -85,6 +106,35 @@ configure_nginx() {
     nginx -t -q
     systemctl enable --quiet nginx
     systemctl reload-or-restart nginx
+}
+
+secure_ssh() {
+    log "Allowing SSH login with keys only"
+    local admin="${SUDO_USER:-root}" admin_home
+    admin_home="$(getent passwd "$admin" | cut -d: -f6)"
+    # Without a key, turning passwords off would lock the admin out
+    [[ $admin != root ]] || die "run with sudo from a normal user: root SSH login will be disabled"
+    [[ -s $admin_home/.ssh/authorized_keys ]] ||
+        die "no SSH key found for $admin; add one before disabling passwords"
+
+    local target=/etc/ssh/sshd_config.d/00-webapp-hardening.conf
+    install -m 644 "$REPO_DIR/config/sshd-hardening.conf" "$target"
+    if ! sshd -t; then
+        rm -f "$target"
+        die "SSH config is invalid; removed it and left SSH unchanged"
+    fi
+    systemctl reload-or-restart ssh
+}
+
+configure_firewall() {
+    log "Allowing only SSH, HTTP and HTTPS through the firewall"
+    ufw default deny incoming >/dev/null
+    ufw default allow outgoing >/dev/null
+    local port
+    for port in 22 80 443; do
+        ufw allow "$port/tcp" >/dev/null
+    done
+    ufw --force enable >/dev/null
 }
 
 install_monitoring() {
@@ -108,7 +158,7 @@ verify() {
     log "Checking that the app answers through nginx"
     curl --fail --silent --show-error --output /dev/null \
         --retry 10 --retry-delay 1 --retry-all-errors \
-        http://127.0.0.1/health
+        --cacert "$TLS_CERT" https://127.0.0.1/health
     log "Setup finished successfully"
 }
 
@@ -119,7 +169,10 @@ main() {
     create_directories
     install_app
     start_app
+    create_certificate
     configure_nginx
+    secure_ssh
+    configure_firewall
     install_monitoring
     verify
 }
