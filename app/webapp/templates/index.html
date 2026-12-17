@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_name }}</title>
+  <style>
+    body { font: 1rem/1.6 system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; color: #1c2733; }
+    dt { font-weight: 600; }
+    dd { margin: 0 0 .75rem; }
+  </style>
+</head>
+<body>
+  <h1>{{ app_name }}</h1>
+  <p>The app is running behind nginx.</p>
+  <dl>
+    <dt>Environment</dt><dd>{{ app_env }}</dd>
+    <dt>Server</dt><dd>{{ hostname }}</dd>
+    <dt>Health check</dt><dd><a href="/health">/health</a></dd>
+  </dl>
+</body>
+</html>
