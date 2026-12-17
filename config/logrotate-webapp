@@ -1,0 +1,9 @@
+# Keep 8 weeks of health logs so they can never fill the disk
+/var/log/devops-webapp/*.log {
+    su webapp webapp
+    weekly
+    rotate 8
+    compress
+    missingok
+    notifempty
+}
